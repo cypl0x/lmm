@@ -236,6 +236,32 @@
           }
         );
 
+        # The desktop shell on a machine with no GPU — a VM, a CI runner, or an
+        # Xvfb display behind VNC.
+        #
+        # gpui renders through Vulkan, so a headless X server needs a software
+        # driver or the app aborts with NoSupportedDeviceFound. lavapipe (Mesa's
+        # llvmpipe-based ICD) provides one. Slow, but correct.
+        lmm-gui-headless = pkgs.writeShellApplication {
+          name = "lmm-gui-headless";
+          runtimeInputs = [ lmm-gui ];
+          text = ''
+            export DISPLAY="''${DISPLAY:-:1}"
+            export VK_DRIVER_FILES="${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.linuxArch}.json"
+            # VK_ICD_FILENAMES is the older name; set both so this works across
+            # loader versions.
+            export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+            export LD_LIBRARY_PATH="${
+              lib.makeLibraryPath [
+                pkgs.vulkan-loader
+                pkgs.mesa
+              ]
+            }''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+            exec lmm-gui "$@"
+          '';
+        };
+
         # ---------------------------------------------------------------------
         # Cross compilation
         #
@@ -336,7 +362,7 @@
           inherit lmm lmm-gui;
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-          inherit flatpak;
+          inherit flatpak lmm-gui-headless;
           lmm-windows-x86_64 = crossFor "x86_64-w64-mingw32" "x86_64-pc-windows-gnu";
           lmm-windows-aarch64 = crossFor "aarch64-w64-mingw32" "aarch64-pc-windows-gnullvm";
         };
@@ -345,6 +371,9 @@
           default = flake-utils.lib.mkApp { drv = lmm; };
           lmm = flake-utils.lib.mkApp { drv = lmm; };
           gui = flake-utils.lib.mkApp { drv = lmm-gui; };
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          gui-headless = flake-utils.lib.mkApp { drv = lmm-gui-headless; };
         };
 
         checks = {

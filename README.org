@@ -1,3 +1,4 @@
+| GUI       | =lmm-gui=   | GPUI desktop shell                               |
 #+title: lmm — lend my machine
 #+options: toc:2
 

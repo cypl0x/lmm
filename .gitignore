@@ -2,3 +2,8 @@
 /result
 /result-*
 .direnv/
+
+# Local run artefacts.
+.gui.log
+.gui-shot*.png
+.run-gui.sh
