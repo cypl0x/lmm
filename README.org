@@ -1,0 +1,39 @@
+#+title: lmm - lend my machine
+
+** Initial Prompt / Vision
+
+A decentralized P2P software (ecosystem) for lending computers and their power.
+For the exchange what should be built, what does the machine has to offer (GPU (cuda, ...), whatever), the dependencies and everything else the nix language should be used. Furthermore a =flake.nix= repository should be used to declaritevely describe what, how and with which dependencies should be built. Maybe even better and way easiert to implement is sending a nix derivation =.drv= alongside the NAR file(s) through the wire.
+Then our =lmm= project enters the room: If the cli is installed globally (if not a simple =nix run nixpkgs#lmm= should do the trick) a simple =lmm= should pick up the flake.nix configuration (or even better the derivation plus nar files?) and shoul. It should just work (Copyright).
+It should probably start as nix project. It should probably support hydra and/or cachix.
+It should pick up as many things from the nix ecosystem as possible.
+Since nix already supports the =--builder= (or something like this) flag and the other other that I can't think of right now. The project should be compatible and should extend the existing nix ecosystem. Not replace it. =lmm= should do the negotiating (discovering etc.) of the build "recipe" (aka the repo with the =flake.nix=) and triggering the build and transferring the build artifact, etc.
+Let's use CRDT for this.
+
+=lmm serve= should start the server. (Should be switchable by the GPUI/TUI GUI shell for this as well). The command should take arguments for limit etc. =lmm= should discover the capabilities of the machine on its own.
+Parallel execution of multiple build jobs should be possible as well.
+
+=lmm= should be discoverable and usable by agents as well. Implement native Model Context Protocol (MCP) support.
+
+We should have a CLI, TUI (maybe ratatui?) and a GPUI gui shell for the start.
+ 
+Implement in Rust. Build hermetically and reproducible with a flake.nix file that should contain everything. Prefix your commands with the nix command syntax (e.g. nix shell, nix run, nix develop -c ...) in order to not rely and/or install something globally.
+
+
+=lmm= kernel, cli, tui and GPUI shell properties:
+- top notch UI and UX
+- highly polished
+  
+Platforms that should be included:
+- x86_64-linux
+- aarch64-linux
+- aarch64-darwin
+- x86_64-darwin
+- Windows (x86_64 + aarch64)
+- iOS 
+- Android
+- and all the other ones. Focus on the first 
+
+Flatpak builds should be included as well.
+
+In the future some form of payment / rental method should be implemented as well. Maybe blockchain? Maybe ethereum smart contract? Maybe some ERC(whatever) token? Tips should be supported as well.

@@ -1,0 +1,26 @@
+[package]
+name = "lmm-nix"
+description = "Nix wire formats: NAR, ATerm derivations, and the nix-store --serve protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+tokio = { workspace = true }
+futures = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+sha2 = { workspace = true }
+data-encoding = { workspace = true }
+camino = { workspace = true }
+bytes = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
