@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>net.lmm.Lmm</id>
+
+  <name>lmm</name>
+  <summary>Lend and borrow computing power</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <description>
+    <p>
+      lmm is a peer-to-peer build network that extends Nix rather than
+      replacing it. Machines advertise what they can build, and builds are
+      offloaded to whichever peer can do them fastest.
+    </p>
+    <p>
+      Because a peer speaks the same protocol Nix already uses to talk to
+      remote builders, sandboxing, closure integrity and signature checking are
+      performed by Nix itself, exactly as they would be for a local build.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">net.lmm.Lmm.desktop</launchable>
+
+  <url type="homepage">https://github.com/wolfhard/lmm</url>
+  <url type="bugtracker">https://github.com/wolfhard/lmm/issues</url>
+
+  <provides>
+    <binary>lmm</binary>
+  </provides>
+
+  <releases>
+    <release version="0.1.0" date="2026-08-13">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+
+  <content_rating type="oars-1.1"/>
+</component>

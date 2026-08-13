@@ -66,11 +66,21 @@ impl AccessPolicy {
     /// Deny wins over allow: an explicit block should never be overridden by a
     /// broader permission, which is the behaviour people expect and the safe
     /// default if the two lists are ever edited inconsistently.
+    ///
+    /// `"*"` matches any peer. It exists so that "I really do mean anyone" can
+    /// be written down explicitly, rather than being indistinguishable from an
+    /// empty list someone forgot to fill in.
     pub fn permits(&self, peer: &EndpointId) -> bool {
         let id = peer.to_string();
         let matches = |list: &[String]| {
-            list.iter()
-                .any(|entry| entry == &id || id.starts_with(entry.as_str()))
+            list.iter().any(|entry| {
+                entry == "*"
+                    || entry == &id
+                    // Prefix match, so the short ids people actually type work.
+                    // Empty entries are ignored: a stray blank line in a config
+                    // would otherwise match every peer.
+                    || (!entry.is_empty() && id.starts_with(entry.as_str()))
+            })
         };
 
         if matches(&self.deny) {
@@ -358,6 +368,45 @@ mod tests {
             deny: vec![peer.to_string()],
         };
         assert!(!p.permits(&peer));
+    }
+
+    #[test]
+    fn a_wildcard_allow_permits_everyone_explicitly() {
+        // "I really do mean anyone" must be expressible, and distinguishable
+        // from an empty list someone forgot to fill in.
+        let p = AccessPolicy {
+            allow: vec!["*".to_string()],
+            deny: vec![],
+        };
+        assert!(p.permits(&peer_id_from(1)));
+        assert!(p.permits(&peer_id_from(200)));
+    }
+
+    #[test]
+    fn a_wildcard_deny_still_loses_to_nothing() {
+        // Deny beats allow, even when allow is the wildcard.
+        let p = AccessPolicy {
+            allow: vec!["*".to_string()],
+            deny: vec!["*".to_string()],
+        };
+        assert!(!p.permits(&peer_id_from(1)));
+    }
+
+    #[test]
+    fn an_empty_entry_does_not_match_everything() {
+        // A stray blank line in a config file must not silently become a
+        // wildcard — `"".starts_with()` is true for every string.
+        let p = AccessPolicy {
+            allow: vec![String::new()],
+            deny: vec![],
+        };
+        assert!(!p.permits(&peer_id_from(1)));
+
+        let p = AccessPolicy {
+            allow: vec![],
+            deny: vec![String::new()],
+        };
+        assert!(p.permits(&peer_id_from(1)), "a blank deny entry must not block everyone");
     }
 
     #[test]

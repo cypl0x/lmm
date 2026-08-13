@@ -1,0 +1,44 @@
+# Flatpak manifest for lmm.
+#
+# The binary is produced by the Nix build (`nix build .#lmm`) rather than
+# rebuilt here: that build is the reproducible one, and building twice invites
+# the two results to disagree.
+#
+#   nix build .#lmm
+#   flatpak-builder --repo=repo build-dir net.lmm.Lmm.yml
+#   flatpak build-bundle repo lmm.flatpak net.lmm.Lmm
+app-id: net.lmm.Lmm
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: lmm
+
+finish-args:
+  # Needs the network to reach peers and relays.
+  - --share=network
+
+  # Terminal UI needs a pty; the GUI shell needs a display.
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+
+  # lmm drives the local Nix store through the daemon socket. Without this it
+  # can report capabilities but cannot build anything.
+  - --filesystem=/nix/var/nix/daemon-socket
+  - --filesystem=/nix/store:ro
+
+  # Its own identity key and configuration.
+  - --persist=.local/share/lmm
+  - --persist=.config/lmm
+
+modules:
+  - name: lmm
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 bin/lmm /app/bin/lmm
+      - install -Dm644 net.lmm.Lmm.desktop /app/share/applications/net.lmm.Lmm.desktop
+      - install -Dm644 net.lmm.Lmm.metainfo.xml /app/share/metainfo/net.lmm.Lmm.metainfo.xml
+    sources:
+      # Populated by the Nix build; see nix-store-path in the output directory.
+      - type: dir
+        path: .

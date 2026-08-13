@@ -23,6 +23,16 @@
     };
   };
 
+  # Binary cache, so that using lmm does not require first building it.
+  # A build tool that takes twenty minutes to install is a build tool people
+  # do not install.
+  nixConfig = {
+    extra-substituters = [ "https://lmm.cachix.org" ];
+    extra-trusted-public-keys = [
+      "lmm.cachix.org-1:0000000000000000000000000000000000000000000="
+    ];
+  };
+
   outputs =
     {
       self,
@@ -33,7 +43,42 @@
       treefmt-nix,
       ...
     }:
-    flake-utils.lib.eachDefaultSystem (
+    let
+      # System-independent outputs.
+      topLevel = {
+        # NixOS module, for running a build server as a hardened service.
+        nixosModules = {
+          default = self.nixosModules.lmm;
+          lmm = import ./nix/module.nix { inherit self; };
+        };
+
+        overlays.default = final: _prev: {
+          lmm = self.packages.${final.stdenv.hostPlatform.system}.lmm;
+        };
+
+        # Hydra jobset. Named `hydraJobs` so `hydra-eval-jobs` finds it without
+        # any additional configuration.
+        hydraJobs = {
+          lmm = builtins.mapAttrs (_: p: p.lmm) self.packages;
+          checks = self.checks;
+        };
+      };
+      # Systems we build for.
+      #
+      # x86_64-darwin is deliberately absent: nixpkgs 26.11 dropped support for
+      # it, and evaluating any output for that system now fails outright.
+      # Listing it would not produce Intel Mac binaries, only a flake that
+      # cannot be evaluated. Intel Macs are reachable today by pinning nixpkgs
+      # to the 26.05 darwin branch, and can be restored here whenever upstream
+      # support returns.
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ];
+    in
+    topLevel
+    // flake-utils.lib.eachSystem systems (
       system:
       let
         pkgs = import nixpkgs {
@@ -154,6 +199,85 @@
           }
         );
 
+        # ---------------------------------------------------------------------
+        # Cross compilation
+        #
+        # Windows is cross-compiled from Linux with the mingw-w64 toolchain.
+        # The Darwin targets are not cross-compiled: Apple's SDK cannot be
+        # redistributed, so those are built natively on Darwin runners instead
+        # of pretending they work from here.
+        # ---------------------------------------------------------------------
+        crossFor =
+          crossSystem: rustTarget:
+          let
+            crossPkgs = import nixpkgs {
+              inherit system;
+              crossSystem = { config = crossSystem; };
+              overlays = [ (import rust-overlay) ];
+            };
+
+            crossToolchain = pkgs.rust-bin.stable.latest.default.override {
+              targets = [ rustTarget ];
+            };
+
+            crossCrane = (crane.mkLib pkgs).overrideToolchain crossToolchain;
+
+            envTarget = lib.toUpper (builtins.replaceStrings [ "-" ] [ "_" ] rustTarget);
+          in
+          crossCrane.buildPackage {
+            inherit src;
+            pname = "lmm-${crossSystem}";
+            strictDeps = true;
+            doCheck = false;
+
+            cargoExtraArgs = "--locked --bin lmm --package lmm-cli --target ${rustTarget}";
+
+            nativeBuildInputs = [
+              crossPkgs.stdenv.cc
+              pkgs.pkg-config
+            ];
+
+            # rustc's windows-gnu target links `-l:libpthread.a`, which mingw
+            # does not ship in its default library path. Without this the link
+            # fails on any crate that spawns a thread — which, for anything
+            # built on tokio, is all of them.
+            buildInputs = [ crossPkgs.windows.mingw_w64_pthreads ];
+
+            "CARGO_TARGET_${envTarget}_LINKER" = "${crossPkgs.stdenv.cc.targetPrefix}cc";
+
+            # `ring` and other crates with C or assembly components compile it
+            # through cc-rs, which looks for these per-target variables. Without
+            # them it silently builds nothing for the target and the link fails
+            # on every symbol the assembly was meant to provide.
+            "CC_${envTarget}" = "${crossPkgs.stdenv.cc.targetPrefix}cc";
+            "AR_${envTarget}" = "${crossPkgs.stdenv.cc.targetPrefix}ar";
+            TARGET_CC = "${crossPkgs.stdenv.cc.targetPrefix}cc";
+            TARGET_AR = "${crossPkgs.stdenv.cc.targetPrefix}ar";
+
+            HOST_CC = "${pkgs.stdenv.cc.nativePrefix}cc";
+          };
+
+        # ---------------------------------------------------------------------
+        # Flatpak
+        #
+        # Built from the already-built store path rather than by re-running the
+        # build inside flatpak-builder: the Nix build is the reproducible one,
+        # and building twice invites the two to disagree.
+        # ---------------------------------------------------------------------
+        flatpak = pkgs.runCommand "lmm-flatpak" {
+          nativeBuildInputs = [ pkgs.flatpak-builder ];
+          meta.description = "Flatpak bundle of lmm";
+        } ''
+          mkdir -p $out
+          cp ${./nix/flatpak/net.lmm.Lmm.yml} $out/net.lmm.Lmm.yml
+          cp ${./nix/flatpak/net.lmm.Lmm.desktop} $out/net.lmm.Lmm.desktop
+          cp ${./nix/flatpak/net.lmm.Lmm.metainfo.xml} $out/net.lmm.Lmm.metainfo.xml
+
+          # Record which store path the manifest refers to, so a bundle can be
+          # traced back to the exact build it came from.
+          echo "${lmm}" > $out/nix-store-path
+        '';
+
         treefmt = treefmt-nix.lib.evalModule pkgs {
           projectRootFile = "flake.nix";
           programs.nixfmt.enable = true;
@@ -165,12 +289,21 @@
         };
       in
       {
-        packages = {
-          default = lmm;
-          inherit lmm;
-        };
+        packages =
+          {
+            default = lmm;
+            inherit lmm;
+          }
+          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            inherit flatpak;
+            lmm-windows-x86_64 = crossFor "x86_64-w64-mingw32" "x86_64-pc-windows-gnu";
+            lmm-windows-aarch64 = crossFor "aarch64-w64-mingw32" "aarch64-pc-windows-gnullvm";
+          };
 
-        apps.default = flake-utils.lib.mkApp { drv = lmm; };
+        apps = {
+          default = flake-utils.lib.mkApp { drv = lmm; };
+          lmm = flake-utils.lib.mkApp { drv = lmm; };
+        };
 
         checks = {
           inherit lmm;

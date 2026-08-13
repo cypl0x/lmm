@@ -10,11 +10,11 @@ use clap::{Parser, Subcommand, ValueEnum};
 /// Running `lmm` with no arguments picks up the flake in the current directory
 /// and builds it, offloading to whichever peer can do it fastest.
 #[derive(Debug, Parser)]
+// `about` is intentionally not set to the crate description: the doc comment
+// above says something useful, and "lmm command-line interface" does not.
 #[command(
     name = "lmm",
     version,
-    about,
-    long_about = None,
     // A bare `lmm` is the primary interface, so no subcommand is not an error.
     args_conflicts_with_subcommands = true,
     subcommand_negates_reqs = true

@@ -38,3 +38,9 @@ tempfile = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
 tracing-subscriber = { workspace = true }
+
+# blake3 ships hand-written SIMD assembly that does not link under the
+# mingw-w64 cross toolchain. Its pure-Rust fallback does. Target-gated so the
+# native builds keep the fast path.
+[target.'cfg(windows)'.dependencies]
+blake3 = { version = "1", features = ["pure"] }

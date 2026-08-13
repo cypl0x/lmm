@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=lmm
+GenericName=Distributed Build Network
+Comment=Lend and borrow computing power over a peer-to-peer Nix build network
+Exec=lmm tui
+Icon=net.lmm.Lmm
+Terminal=true
+Categories=Development;Building;
+Keywords=nix;build;distributed;p2p;
+StartupNotify=false
