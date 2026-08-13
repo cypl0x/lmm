@@ -1,39 +1,234 @@
-#+title: lmm - lend my machine
+#+title: lmm — lend my machine
+#+options: toc:2
 
-** Initial Prompt / Vision
+A decentralized peer-to-peer network for lending and borrowing build capacity,
+built on Nix.
 
-A decentralized P2P software (ecosystem) for lending computers and their power.
-For the exchange what should be built, what does the machine has to offer (GPU (cuda, ...), whatever), the dependencies and everything else the nix language should be used. Furthermore a =flake.nix= repository should be used to declaritevely describe what, how and with which dependencies should be built. Maybe even better and way easiert to implement is sending a nix derivation =.drv= alongside the NAR file(s) through the wire.
-Then our =lmm= project enters the room: If the cli is installed globally (if not a simple =nix run nixpkgs#lmm= should do the trick) a simple =lmm= should pick up the flake.nix configuration (or even better the derivation plus nar files?) and shoul. It should just work (Copyright).
-It should probably start as nix project. It should probably support hydra and/or cachix.
-It should pick up as many things from the nix ecosystem as possible.
-Since nix already supports the =--builder= (or something like this) flag and the other other that I can't think of right now. The project should be compatible and should extend the existing nix ecosystem. Not replace it. =lmm= should do the negotiating (discovering etc.) of the build "recipe" (aka the repo with the =flake.nix=) and triggering the build and transferring the build artifact, etc.
-Let's use CRDT for this.
+#+begin_quote
+=lmm= extends the Nix ecosystem rather than replacing it. A peer *is* an
+ordinary Nix remote builder; =lmm= only changes how you find one and how the
+bytes get there.
+#+end_quote
 
-=lmm serve= should start the server. (Should be switchable by the GPUI/TUI GUI shell for this as well). The command should take arguments for limit etc. =lmm= should discover the capabilities of the machine on its own.
-Parallel execution of multiple build jobs should be possible as well.
+* The idea in one paragraph
 
-=lmm= should be discoverable and usable by agents as well. Implement native Model Context Protocol (MCP) support.
+Nix already knows how to build things on another machine — that is what
+=nix build --builders= does. What it cannot do is find a machine for you,
+decide whether that machine wants the work, or reach it through two NATs.
+=lmm= supplies exactly those three things and delegates everything else to
+Nix.
 
-We should have a CLI, TUI (maybe ratatui?) and a GPUI gui shell for the start.
- 
-Implement in Rust. Build hermetically and reproducible with a flake.nix file that should contain everything. Prefix your commands with the nix command syntax (e.g. nix shell, nix run, nix develop -c ...) in order to not rely and/or install something globally.
+* Quick start
 
+#+begin_src shell
+  # Build something, offloading to a peer when one can do it faster.
+  nix run github:wolfhard/lmm
 
-=lmm= kernel, cli, tui and GPUI shell properties:
-- top notch UI and UX
-- highly polished
-  
-Platforms that should be included:
-- x86_64-linux
-- aarch64-linux
-- aarch64-darwin
-- x86_64-darwin
-- Windows (x86_64 + aarch64)
-- iOS 
-- Android
-- and all the other ones. Focus on the first 
+  # Offer this machine to the network.
+  nix run github:wolfhard/lmm -- serve
 
-Flatpak builds should be included as well.
+  # See who is out there.
+  nix run github:wolfhard/lmm -- peers
+#+end_src
 
-In the future some form of payment / rental method should be implemented as well. Maybe blockchain? Maybe ethereum smart contract? Maybe some ERC(whatever) token? Tips should be supported as well.
+Inside a flake, a bare =lmm= finds =flake.nix= by walking upward — like =git=
+— and builds the default package.
+
+* How it works
+
+** The central design decision
+
+When a peer accepts a job it spawns the real =nix-store --serve --write= and
+pipes the connection into it.
+
+That is the whole trick. =nix-store --serve= is already the protocol Nix speaks
+to remote builders over SSH; =lmm= only changes the pipe it runs over — to an
+authenticated, NAT-traversing QUIC stream instead of an SSH connection to a
+host you had to know about in advance.
+
+The consequences are worth stating plainly:
+
+- *Correctness is inherited.* Sandboxing, the build user pool, closure
+  integrity checks, signature verification and store locking are all performed
+  by Nix itself, exactly as for a local build. =lmm= never has to be trusted to
+  get any of that right, because it never does any of it.
+- *Compatibility is free.* A peer is a real remote builder. Anything that can
+  drive one works against it unchanged.
+- *The attack surface stays small.* =lmm='s job is deciding *whether* to run
+  the subprocess, not what it does.
+
+** What travels over the wire
+
+A common misconception is that a NAR contains a build. It does not:
+
+| Thing                       | Where it lives                         |
+|-----------------------------+----------------------------------------|
+| Files, dirs, symlinks       | the NAR                                |
+| The build recipe            | a separate =.drv= store path           |
+| Dependency edges            | =references= metadata, alongside       |
+| Which recipe built this     | =deriver= metadata                     |
+
+So shipping a build means sending a *derivation plus the NARs of its input
+closure* — which is what =lmm= does, after first asking the peer which of those
+paths it already has. That negotiation is what makes it practical: a closure is
+routinely thousands of paths, but a peer that has built anything similar
+already holds nearly all of them.
+
+** Discovery without a registry
+
+Peers keep a CRDT replica of who offers what, gossiped opportunistically. A
+registry would be a single point of failure for a network whose premise is
+having no centre; raw gossip would make every node reason about ordering and
+duplicates itself. With a CRDT, convergence is a property of the data type, so
+gossip can be lossy and duplicative without harm.
+
+Conflicts are impossible by construction rather than by arbitration: the
+document is keyed by peer id and *a peer may only write its own key*. Staleness
+is handled by TTL expiry, so a peer that vanishes drops out of everyone's view
+without anyone having to agree that it is gone.
+
+** Capabilities speak Nix's vocabulary
+
+A machine advertises =system=, =extra-platforms= and =system-features= — the
+same words =nix.conf= uses and that derivations request via
+=requiredSystemFeatures=. Matching a job to a peer therefore needs no
+translation layer, and =lmm builders= emits a line that pastes straight into
+=--builders=.
+
+Detection is automatic: CPU, RAM, GPUs (CUDA, ROCm, Metal), KVM, and
+=binfmt_misc= handlers for emulated cross-builds. Anything =nix.conf= declares
+explicitly wins, since the operator may know things that cannot be probed.
+
+* Interfaces
+
+| Interface | Command     | Notes                                            |
+|-----------+-------------+--------------------------------------------------|
+| CLI       | =lmm=       | the primary interface                            |
+| TUI       | =lmm tui=   | ratatui dashboard, with a sharing toggle         |
+| GUI       | =lmm-gui=   | GPUI desktop shell                               |
+| MCP       | =lmm mcp=   | native Model Context Protocol, for agents        |
+
+The MCP surface is deliberately read-mostly: an agent can inspect, discover and
+build, but cannot change limits, edit the access policy, or make the machine
+start serving. How much of your computer to give away is your decision, not an
+agent's.
+
+* Running a build server
+
+#+begin_src nix
+  {
+    inputs.lmm.url = "github:wolfhard/lmm";
+
+    outputs = { nixpkgs, lmm, ... }: {
+      nixosConfigurations.buildbox = nixpkgs.lib.nixosSystem {
+        modules = [
+          lmm.nixosModules.default
+          {
+            services.lmm = {
+              enable = true;
+              network = "my-team";
+              maxJobs = 4;
+              allowedPeers = [ "9f2a91cc" "b41e02aa" ];
+            };
+          }
+        ];
+      };
+    };
+  }
+#+end_src
+
+The service runs under =DynamicUser= with =ProtectSystem=strict=, a syscall
+filter, and no write access outside its own state directory. It can be locked
+down this hard precisely because it does not run builds itself — the nix daemon
+does, in its own process with its own sandbox.
+
+The module refuses to start on the =public= network with an empty allowlist.
+Donating a machine to the internet should be something you wrote down, not
+something you arrived at by omission.
+
+* Development
+
+Everything is hermetic; nothing needs to be installed globally.
+
+#+begin_src shell
+  nix develop              # dev shell with the pinned toolchain
+  nix develop -c cargo test --workspace
+  nix flake check          # clippy + tests + formatting
+  nix build .#lmm
+  nix fmt
+#+end_src
+
+** Layout
+
+| Crate      | Responsibility                                              |
+|------------+-------------------------------------------------------------|
+| =lmm-nix=  | NAR codec, ATerm derivations, the =nix-store --serve= protocol |
+| =lmm-core= | capability discovery, admission control, scheduling          |
+| =lmm-net=  | iroh QUIC transport, gossip discovery, CRDT market, dispatch |
+| =lmm-mcp=  | Model Context Protocol server                                |
+| =lmm-tui=  | terminal dashboard                                           |
+| =lmm-gui=  | GPUI desktop shell                                           |
+| =lmm-cli=  | the =lmm= binary                                             |
+
+** On testing
+
+The =lmm-nix= layer is verified *differentially against the real =nix=*, not
+just for self-consistency:
+
+- our NAR output is byte-identical to =nix nar pack=
+- =nix nar ls= reads archives we write; we read archives nix writes
+- 300 real =.drv= files from =/nix/store= parse and re-serialise byte-exactly
+
+That last one matters more than it looks: a derivation's store path *is* the
+hash of its text, so any drift in re-serialisation would change its identity.
+
+* Platform support
+
+| Platform            | Status                                              |
+|---------------------+-----------------------------------------------------|
+| =x86_64-linux=      | supported, tested                                   |
+| =aarch64-linux=     | supported                                           |
+| =aarch64-darwin=    | supported                                           |
+| Windows x86_64      | cross-compiles to a PE binary                       |
+| Windows aarch64     | cross-compile configured                            |
+| =x86_64-darwin=     | *blocked upstream* — see below                      |
+| Flatpak             | manifest included                                   |
+| iOS / Android       | not yet                                             |
+
+=x86_64-darwin= is deliberately absent from the flake's system list: nixpkgs
+26.11 dropped support for it, and including it does not produce Intel Mac
+binaries — it produces a flake that cannot be evaluated at all. Pin nixpkgs to
+the 26.05 darwin branch if you need it today.
+
+* Status and limitations
+
+Working and verified end to end: capability detection, gossip discovery between
+independent processes, the serve-protocol bridge, local builds with peer
+fallback, the substituter fast path, MCP over stdio, the TUI, the GUI, and
+hermetic Nix builds including a Windows cross-build.
+
+Known gaps, stated plainly:
+
+- *Remote dispatch is implemented but not yet exercised against a second
+  physical machine.* The orchestration, protocol and transport all have tests;
+  what has not happened is a real build crossing a real network to a real peer.
+- *mDNS local discovery is implemented but unverified* — multicast was blocked
+  in the environment it was developed in. Explicit bootstrap peers work and are
+  tested.
+- *No payment or rental mechanism yet.* See below.
+
+* Future: paying for capacity
+
+Deliberately not built yet. The economics should follow a working network, not
+precede it — a payment layer on top of something nobody uses is just a payment
+layer.
+
+When it comes, the shape that fits: builds are already content-addressed and
+independently verifiable, so a payer can check they got what they paid for
+without trusting the builder. That is an unusually good fit for escrow, and an
+unusually bad fit for anything requiring a trusted intermediary. Tips are the
+obvious first step, since they need no dispute resolution at all.
+
+* Licence
+
+MIT.
