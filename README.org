@@ -1,4 +1,3 @@
-| GUI       | =lmm-gui=   | GPUI desktop shell                               |
 #+title: lmm — lend my machine
 #+options: toc:2
 
@@ -113,6 +112,18 @@ The MCP surface is deliberately read-mostly: an agent can inspect, discover and
 build, but cannot change limits, edit the access policy, or make the machine
 start serving. How much of your computer to give away is your decision, not an
 agent's.
+
+** Running the GUI without a GPU
+
+The desktop shell renders through Vulkan, so on a headless X server — a VM, a
+CI runner, an Xvfb display behind VNC — it aborts before drawing anything.
+There is a wrapper that supplies lavapipe, a software Vulkan driver:
+
+#+begin_src shell
+  DISPLAY=:1 nix run .#gui-headless
+#+end_src
+
+Slow, but correct, and it needs no GPU at all.
 
 * Running a build server
 
