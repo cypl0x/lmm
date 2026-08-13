@@ -1,0 +1,28 @@
+[package]
+name = "lmm-mcp"
+description = "Model Context Protocol server for lmm, so agents can discover and use the build network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+lmm-nix = { workspace = true }
+lmm-core = { workspace = true }
+lmm-net = { workspace = true }
+
+rmcp = { workspace = true }
+schemars = "1.0"
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }

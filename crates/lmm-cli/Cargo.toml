@@ -16,6 +16,7 @@ path = "src/main.rs"
 lmm-nix = { workspace = true }
 lmm-core = { workspace = true }
 lmm-net = { workspace = true }
+lmm-mcp = { workspace = true }
 
 clap = { workspace = true }
 tokio = { workspace = true }

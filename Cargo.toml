@@ -4,6 +4,7 @@ members = [
   "crates/lmm-nix",
   "crates/lmm-core",
   "crates/lmm-net",
+  "crates/lmm-mcp",
   "crates/lmm-cli",
 ]
 # gpui is a heavy, platform-gated dependency. Keep it out of the default set so
@@ -13,6 +14,7 @@ default-members = [
   "crates/lmm-nix",
   "crates/lmm-core",
   "crates/lmm-net",
+  "crates/lmm-mcp",
   "crates/lmm-cli",
 ]
 
@@ -29,6 +31,7 @@ lmm-nix = { path = "crates/lmm-nix", version = "0.1.0" }
 lmm-core = { path = "crates/lmm-core", version = "0.1.0" }
 lmm-net = { path = "crates/lmm-net", version = "0.1.0" }
 lmm-mcp = { path = "crates/lmm-mcp", version = "0.1.0" }
+
 lmm-tui = { path = "crates/lmm-tui", version = "0.1.0" }
 
 # --- async runtime -----------------------------------------------------------
