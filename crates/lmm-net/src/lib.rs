@@ -7,6 +7,7 @@
 //! * [`transport`] — iroh QUIC, and the bridge that hands accepted sessions to
 //!   the real `nix-store --serve`.
 
+pub mod dispatch;
 pub mod identity;
 pub mod market;
 pub mod transport;
@@ -42,6 +43,15 @@ pub enum Error {
     /// A node may only publish advertisements under its own identity.
     #[error("refusing to publish advertisement for {attempted}: this node is {own}")]
     ForeignAdvertisement { own: String, attempted: String },
+
+    #[error("remote build failed ({status:?}): {message}")]
+    RemoteBuildFailed {
+        status: lmm_nix::serve::BuildStatus,
+        message: String,
+    },
+
+    #[error("could not import {path} into the local store: {message}")]
+    Import { path: String, message: String },
 
     #[error("nix error: {0}")]
     Nix(#[from] lmm_nix::Error),

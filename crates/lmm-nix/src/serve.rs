@@ -391,7 +391,7 @@ pub struct ServeClient<S> {
 
 impl<S> ServeClient<S>
 where
-    S: AsyncRead + AsyncWrite + Unpin,
+    S: AsyncRead + AsyncWrite + Unpin + Send,
 {
     /// Open a connection, performing the handshake.
     pub async fn connect(mut stream: S) -> Result<Self, Error> {
@@ -564,6 +564,84 @@ where
                 message: msg,
             });
         }
+        Ok(())
+    }
+
+    /// Upload a store path to the peer, NAR and metadata together.
+    ///
+    /// This is how a missing input reaches a builder. The metadata is not
+    /// decoration: `references` is what lets the remote store record the
+    /// dependency edges a NAR does not carry, and `sigs` is what lets it decide
+    /// whether to trust the path at all.
+    pub async fn add_to_store_nar<R>(
+        &mut self,
+        info: &PathInfo,
+        registration_time: u64,
+        ultimate: bool,
+        nar: &mut R,
+        nar_size: u64,
+    ) -> Result<(), Error>
+    where
+        R: AsyncRead + Unpin + Send,
+    {
+        self.send_command(Command::AddToStoreNar).await?;
+
+        wire::write_str(&mut self.stream, info.path.as_str()).await?;
+        wire::write_str(
+            &mut self.stream,
+            info.deriver.as_ref().map(|d| d.as_str()).unwrap_or(""),
+        )
+        .await?;
+        wire::write_str(&mut self.stream, &info.nar_hash).await?;
+
+        wire::write_u64(&mut self.stream, info.references.len() as u64).await?;
+        for r in &info.references {
+            wire::write_str(&mut self.stream, r.as_str()).await?;
+        }
+
+        wire::write_u64(&mut self.stream, registration_time).await?;
+        wire::write_u64(&mut self.stream, nar_size).await?;
+        wire::write_bool(&mut self.stream, ultimate).await?;
+        wire::write_string_list(&mut self.stream, &info.sigs).await?;
+        wire::write_str(&mut self.stream, info.ca.as_deref().unwrap_or("")).await?;
+
+        // The NAR body follows the header directly, streamed rather than
+        // buffered: store paths routinely run to hundreds of megabytes.
+        tokio::io::copy(nar, &mut self.stream).await?;
+        self.stream.flush().await?;
+
+        let status = wire::read_u64(&mut self.stream).await?;
+        if status != 0 {
+            let msg = wire::read_string(&mut self.stream, MAX_FIELD_LEN).await?;
+            return Err(Error::RemoteBuild {
+                status: BuildStatus::from_u64(status),
+                message: msg,
+            });
+        }
+        Ok(())
+    }
+
+    /// Download a store path's NAR from the peer into `sink`.
+    ///
+    /// This is how build outputs come home. The NAR arrives as a bare stream
+    /// with no length prefix, so the reader must be the NAR parser itself,
+    /// which knows where the archive ends.
+    pub async fn dump_store_path<W>(
+        &mut self,
+        path: &StorePath,
+        sink: &mut W,
+    ) -> Result<(), Error>
+    where
+        W: AsyncWrite + Unpin + Send,
+    {
+        self.send_command(Command::DumpStorePath).await?;
+        wire::write_str(&mut self.stream, path.as_str()).await?;
+        self.stream.flush().await?;
+
+        // Parse and re-emit, so we consume exactly one archive and leave the
+        // connection positioned for the next command.
+        let node = crate::nar::read_nar(&mut self.stream).await?;
+        crate::nar::write_nar(sink, &node).await?;
         Ok(())
     }
 

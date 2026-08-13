@@ -1,0 +1,30 @@
+[package]
+name = "lmm-cli"
+description = "lmm command-line interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "lmm"
+path = "src/main.rs"
+
+[dependencies]
+lmm-nix = { workspace = true }
+lmm-core = { workspace = true }
+lmm-net = { workspace = true }
+
+clap = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+humantime = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

@@ -21,6 +21,7 @@
 pub mod drv;
 pub mod nar;
 pub mod serve;
+pub mod store;
 pub mod store_path;
 pub mod wire;
 
@@ -71,6 +72,9 @@ pub enum Error {
 
     #[error("malformed derivation: {0}")]
     DrvParse(String),
+
+    #[error("local store error: {0}")]
+    Store(String),
 
     #[error("protocol handshake failed: {0}")]
     Handshake(String),
