@@ -8,7 +8,9 @@
 
 use lmm_core::JobState;
 use ratatui::prelude::*;
-use ratatui::widgets::{Block, BorderType, Borders, Cell, Clear, Paragraph, Row, Table, Tabs, Wrap};
+use ratatui::widgets::{
+    Block, BorderType, Borders, Cell, Clear, Paragraph, Row, Table, Tabs, Wrap,
+};
 
 use crate::state::{App, ServeState, Tab, ToastKind};
 
@@ -132,10 +134,7 @@ fn draw_peers(frame: &mut Frame, area: Rect, app: &App) {
             } else if p.free_slots == 0 {
                 (format!("0/{}", p.total_slots), palette::WARN)
             } else {
-                (
-                    format!("{}/{}", p.free_slots, p.total_slots),
-                    palette::GOOD,
-                )
+                (format!("{}/{}", p.free_slots, p.total_slots), palette::GOOD)
             };
 
             let style = if i == app.selected {
@@ -297,7 +296,9 @@ fn draw_machine(frame: &mut Frame, area: Rect, app: &App) {
     ));
     lines.push(kv(
         "Nix",
-        caps.nix_version.clone().unwrap_or_else(|| "not found".into()),
+        caps.nix_version
+            .clone()
+            .unwrap_or_else(|| "not found".into()),
     ));
 
     lines.push(Line::raw(""));
@@ -391,10 +392,7 @@ fn draw_help(frame: &mut Frame, area: Rect) {
         .iter()
         .map(|(key, what)| {
             Line::from(vec![
-                Span::styled(
-                    format!("  {key:<12}"),
-                    Style::default().fg(palette::ACCENT),
-                ),
+                Span::styled(format!("  {key:<12}"), Style::default().fg(palette::ACCENT)),
                 Span::raw(*what),
             ])
         })
@@ -474,12 +472,16 @@ fn format_age(d: std::time::Duration) -> String {
 mod tests {
     use super::*;
     use lmm_core::{Capabilities, Limits};
-    use ratatui::backend::TestBackend;
     use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
 
     fn app_with_peers(n: usize) -> App {
         let caps = Capabilities::detect();
-        let mut app = App::new(caps.clone(), Limits::from_capabilities(&caps), "abcd1234".into());
+        let mut app = App::new(
+            caps.clone(),
+            Limits::from_capabilities(&caps),
+            "abcd1234".into(),
+        );
         let peers = (0..n)
             .map(|i| {
                 lmm_net::Advertisement::new(

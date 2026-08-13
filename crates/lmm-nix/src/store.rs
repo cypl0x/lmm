@@ -13,9 +13,9 @@ use std::process::Stdio;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::process::Command;
 
+use crate::Error;
 use crate::serve::PathInfo;
 use crate::store_path::StorePath;
-use crate::Error;
 
 /// Query metadata for store paths, as `nix path-info --json` reports it.
 ///
@@ -51,9 +51,7 @@ pub async fn path_info(paths: &[StorePath]) -> Result<Vec<PathInfo>, Error> {
     // Nix 2.19+ keys the object by store path; older versions return an array
     // whose entries carry a `path` field. Handle both.
     let entries: Vec<(String, &serde_json::Value)> = match &json {
-        serde_json::Value::Object(map) => {
-            map.iter().map(|(k, v)| (k.clone(), v)).collect()
-        }
+        serde_json::Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), v)).collect(),
         serde_json::Value::Array(items) => items
             .iter()
             .filter_map(|i| {
@@ -280,7 +278,7 @@ mod tests {
             return;
         };
 
-        let infos = path_info(&[path.clone()]).await.unwrap();
+        let infos = path_info(std::slice::from_ref(&path)).await.unwrap();
         assert_eq!(infos.len(), 1);
 
         let info = &infos[0];
@@ -346,7 +344,7 @@ mod tests {
             return;
         };
 
-        let closure = closure(&[path.clone()], false).await.unwrap();
+        let closure = closure(std::slice::from_ref(&path), false).await.unwrap();
         assert!(closure.contains(&path));
     }
 

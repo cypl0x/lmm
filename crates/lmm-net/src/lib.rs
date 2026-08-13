@@ -18,7 +18,7 @@ pub use market::{Advertisement, Market, MarketSummary};
 /// A peer's identity on the network. Re-exported so downstream crates need
 /// not depend on iroh directly.
 pub use iroh::EndpointId;
-pub use transport::{AccessPolicy, BuildProtocol, Node, BUILD_ALPN, MARKET_ALPN};
+pub use transport::{AccessPolicy, BUILD_ALPN, BuildProtocol, MARKET_ALPN, Node};
 
 /// Errors from the networking layer.
 #[derive(Debug, thiserror::Error)]

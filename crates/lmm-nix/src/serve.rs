@@ -24,10 +24,10 @@ use std::collections::BTreeMap;
 
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
+use crate::Error;
 use crate::drv::Derivation;
 use crate::store_path::StorePath;
 use crate::wire::{self, MAX_FIELD_LEN};
-use crate::Error;
 
 /// Sent by the client to open a serve connection.
 pub const SERVE_MAGIC_1: u64 = 0x390c_9deb;
@@ -331,9 +331,7 @@ pub async fn read_basic_derivation<R: AsyncRead + Unpin>(r: &mut R) -> Result<De
     let n_src = read_count(r).await?;
     let mut input_srcs = Vec::with_capacity(n_src as usize);
     for _ in 0..n_src {
-        input_srcs.push(StorePath::new(
-            wire::read_string(r, MAX_FIELD_LEN).await?,
-        )?);
+        input_srcs.push(StorePath::new(wire::read_string(r, MAX_FIELD_LEN).await?)?);
     }
 
     let platform = wire::read_string(r, MAX_FIELD_LEN).await?;
@@ -450,10 +448,7 @@ where
     }
 
     /// Fetch metadata (references, NAR hash, size, signatures) for paths.
-    pub async fn query_path_infos(
-        &mut self,
-        paths: &[StorePath],
-    ) -> Result<Vec<PathInfo>, Error> {
+    pub async fn query_path_infos(&mut self, paths: &[StorePath]) -> Result<Vec<PathInfo>, Error> {
         self.send_command(Command::QueryPathInfos).await?;
         wire::write_u64(&mut self.stream, paths.len() as u64).await?;
         for p in paths {
@@ -626,11 +621,7 @@ where
     /// This is how build outputs come home. The NAR arrives as a bare stream
     /// with no length prefix, so the reader must be the NAR parser itself,
     /// which knows where the archive ends.
-    pub async fn dump_store_path<W>(
-        &mut self,
-        path: &StorePath,
-        sink: &mut W,
-    ) -> Result<(), Error>
+    pub async fn dump_store_path<W>(&mut self, path: &StorePath, sink: &mut W) -> Result<(), Error>
     where
         W: AsyncWrite + Unpin + Send,
     {
@@ -689,7 +680,11 @@ where
 }
 
 /// Knobs for a remote build.
-#[derive(Debug, Clone)]
+///
+/// The derived defaults are all zero/false, which is exactly what Nix means by
+/// "no limit, no repeats, do not keep failures" — so `Default` is meaningful
+/// here rather than merely convenient.
+#[derive(Debug, Clone, Default)]
 pub struct BuildOptions {
     pub build_timeout_secs: u64,
     pub max_log_size: u64,
@@ -699,19 +694,6 @@ pub struct BuildOptions {
     pub enforce_determinism: bool,
     /// Keep the build directory around on failure, for debugging.
     pub keep_failed: bool,
-}
-
-impl Default for BuildOptions {
-    fn default() -> Self {
-        Self {
-            // Zero means "no limit", matching Nix's own default.
-            build_timeout_secs: 0,
-            max_log_size: 0,
-            n_repeats: 0,
-            enforce_determinism: false,
-            keep_failed: false,
-        }
-    }
 }
 
 #[cfg(test)]

@@ -36,8 +36,8 @@ use std::path::Path;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-use crate::wire::{self, MAX_FIELD_LEN};
 use crate::Error;
+use crate::wire::{self, MAX_FIELD_LEN};
 
 /// Magic string that opens every NAR stream.
 pub const NAR_MAGIC: &str = "nix-archive-1";
@@ -84,7 +84,9 @@ impl Node {
     /// Number of nodes in this subtree, including itself.
     pub fn node_count(&self) -> usize {
         match self {
-            Node::Directory { entries } => 1 + entries.values().map(Node::node_count).sum::<usize>(),
+            Node::Directory { entries } => {
+                1 + entries.values().map(Node::node_count).sum::<usize>()
+            }
             _ => 1,
         }
     }
@@ -223,7 +225,7 @@ fn read_node<'a, R: AsyncRead + Unpin + Send>(
                             return Err(Error::UnexpectedToken {
                                 expected: "entry or )".into(),
                                 got: other.to_string(),
-                            })
+                            });
                         }
                     }
                     wire::expect_str(r, "(").await?;
@@ -418,7 +420,7 @@ fn unpack_node<'a, R: AsyncRead + Unpin + Send>(
                             return Err(Error::UnexpectedToken {
                                 expected: "entry or )".into(),
                                 got: other.to_string(),
-                            })
+                            });
                         }
                     }
                     wire::expect_str(r, "(").await?;

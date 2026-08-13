@@ -435,8 +435,13 @@ mod tests {
         // The single-writer-per-key invariant is what removes conflicts, so it
         // must be enforced rather than assumed.
         let m = Market::new("alice");
-        let err = m.publish(&ad("mallory", "x86_64-linux", 16, 4, &[])).unwrap_err();
-        assert!(matches!(err, Error::ForeignAdvertisement { .. }), "got {err:?}");
+        let err = m
+            .publish(&ad("mallory", "x86_64-linux", 16, 4, &[]))
+            .unwrap_err();
+        assert!(
+            matches!(err, Error::ForeignAdvertisement { .. }),
+            "got {err:?}"
+        );
         assert!(m.peers().is_empty());
     }
 
@@ -445,8 +450,11 @@ mod tests {
         let alice = Market::new("alice");
         let bob = Market::new("bob");
 
-        alice.publish(&ad("alice", "x86_64-linux", 16, 4, &[])).unwrap();
-        bob.publish(&ad("bob", "aarch64-darwin", 8, 2, &[])).unwrap();
+        alice
+            .publish(&ad("alice", "x86_64-linux", 16, 4, &[]))
+            .unwrap();
+        bob.publish(&ad("bob", "aarch64-darwin", 8, 2, &[]))
+            .unwrap();
 
         // Exchange in both directions.
         bob.merge(&alice.updates().unwrap()).unwrap();
@@ -467,9 +475,13 @@ mod tests {
         let bob = Market::new("bob");
         let carol = Market::new("carol");
 
-        alice.publish(&ad("alice", "x86_64-linux", 16, 4, &[])).unwrap();
+        alice
+            .publish(&ad("alice", "x86_64-linux", 16, 4, &[]))
+            .unwrap();
         bob.publish(&ad("bob", "x86_64-linux", 8, 2, &[])).unwrap();
-        carol.publish(&ad("carol", "aarch64-linux", 4, 1, &[])).unwrap();
+        carol
+            .publish(&ad("carol", "aarch64-linux", 4, 1, &[]))
+            .unwrap();
 
         let ua = alice.updates().unwrap();
         let ub = bob.updates().unwrap();
@@ -498,13 +510,16 @@ mod tests {
     #[test]
     fn a_snapshot_brings_a_new_replica_fully_up_to_date() {
         let alice = Market::new("alice");
-        alice.publish(&ad("alice", "x86_64-linux", 16, 4, &[])).unwrap();
-        alice.merge(&{
-            let bob = Market::new("bob");
-            bob.publish(&ad("bob", "x86_64-linux", 8, 2, &[])).unwrap();
-            bob.updates().unwrap()
-        })
-        .unwrap();
+        alice
+            .publish(&ad("alice", "x86_64-linux", 16, 4, &[]))
+            .unwrap();
+        alice
+            .merge(&{
+                let bob = Market::new("bob");
+                bob.publish(&ad("bob", "x86_64-linux", 8, 2, &[])).unwrap();
+                bob.updates().unwrap()
+            })
+            .unwrap();
 
         // A peer joining late gets everything from one snapshot.
         let newcomer = Market::new("newcomer");
@@ -547,7 +562,10 @@ mod tests {
 
         // Inject directly: publish() would reject a foreign id.
         m.peers_map()
-            .insert("ghost", LoroValue::from(serde_json::to_string(&old).unwrap()))
+            .insert(
+                "ghost",
+                LoroValue::from(serde_json::to_string(&old).unwrap()),
+            )
             .unwrap();
         m.doc.commit();
 
@@ -577,7 +595,10 @@ mod tests {
             ad("darwin", "aarch64-darwin", 8, 4, &[]),
         ] {
             m.peers_map()
-                .insert(&a.peer_id, LoroValue::from(serde_json::to_string(&a).unwrap()))
+                .insert(
+                    &a.peer_id,
+                    LoroValue::from(serde_json::to_string(&a).unwrap()),
+                )
                 .unwrap();
         }
         m.doc.commit();
@@ -645,7 +666,10 @@ mod tests {
                 ad("aaa", "x86_64-linux", 16, 2, &[]),
             ] {
                 m.peers_map()
-                    .insert(&a.peer_id, LoroValue::from(serde_json::to_string(&a).unwrap()))
+                    .insert(
+                        &a.peer_id,
+                        LoroValue::from(serde_json::to_string(&a).unwrap()),
+                    )
                     .unwrap();
             }
             m.doc.commit();
@@ -671,7 +695,10 @@ mod tests {
             .unwrap();
         let good = ad("good", "x86_64-linux", 16, 4, &[]);
         m.peers_map()
-            .insert("good", LoroValue::from(serde_json::to_string(&good).unwrap()))
+            .insert(
+                "good",
+                LoroValue::from(serde_json::to_string(&good).unwrap()),
+            )
             .unwrap();
         m.doc.commit();
 
@@ -689,7 +716,10 @@ mod tests {
             ad("c", "aarch64-darwin", 8, 0, &[]),
         ] {
             m.peers_map()
-                .insert(&a.peer_id, LoroValue::from(serde_json::to_string(&a).unwrap()))
+                .insert(
+                    &a.peer_id,
+                    LoroValue::from(serde_json::to_string(&a).unwrap()),
+                )
                 .unwrap();
         }
         m.doc.commit();

@@ -349,7 +349,10 @@ mod tests {
         assert_eq!(parse_size("1K").unwrap(), 1 << 10);
         assert_eq!(parse_size("4G").unwrap(), 4u64 << 30);
         assert_eq!(parse_size("2TiB").unwrap(), 2u64 << 40);
-        assert_eq!(parse_size("1.5G").unwrap(), (1.5 * (1u64 << 30) as f64) as u64);
+        assert_eq!(
+            parse_size("1.5G").unwrap(),
+            (1.5 * (1u64 << 30) as f64) as u64
+        );
         // Case and whitespace should not matter to someone typing quickly.
         assert_eq!(parse_size(" 8g ").unwrap(), 8u64 << 30);
         assert_eq!(parse_size("16_384").unwrap(), 16384);

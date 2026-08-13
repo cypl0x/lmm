@@ -5,8 +5,8 @@
 
 use lmm_core::{Capabilities, Limits};
 use lmm_tui::state::{App, ServeState, Tab};
-use ratatui::backend::TestBackend;
 use ratatui::Terminal;
+use ratatui::backend::TestBackend;
 
 fn main() {
     let caps = Capabilities::detect();

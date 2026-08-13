@@ -39,8 +39,8 @@ use lmm_core::scheduler::{ResourceSnapshot, Scheduler};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::process::Command;
 
-use crate::identity::short_id;
 use crate::Error;
+use crate::identity::short_id;
 
 /// ALPN for the build protocol: a raw `nix-store --serve` session.
 ///
@@ -406,7 +406,10 @@ mod tests {
             allow: vec![],
             deny: vec![String::new()],
         };
-        assert!(p.permits(&peer_id_from(1)), "a blank deny entry must not block everyone");
+        assert!(
+            p.permits(&peer_id_from(1)),
+            "a blank deny entry must not block everyone"
+        );
     }
 
     #[test]
@@ -451,9 +454,10 @@ mod tests {
         let (mut client, server) = tokio::io::duplex(4096);
         let (server_read, server_write) = tokio::io::split(server);
 
-        let bridge = tokio::spawn(async move {
-            bridge_to_nix_store(&stub, server_read, server_write).await
-        });
+        let bridge =
+            tokio::spawn(
+                async move { bridge_to_nix_store(&stub, server_read, server_write).await },
+            );
 
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         client.write_all(b"hello through the bridge").await.unwrap();

@@ -11,7 +11,7 @@
 use std::time::Duration;
 
 use lmm_core::{Capabilities, Limits, Scheduler};
-use lmm_net::discovery::{topic_for, Discovery};
+use lmm_net::discovery::{Discovery, topic_for};
 use lmm_net::{AccessPolicy, Advertisement, Node};
 
 /// Bind a node with a deterministic identity.
@@ -89,35 +89,23 @@ async fn two_nodes_exchange_advertisements_over_gossip() {
 
     // Alice joins with no bootstrap; Bob bootstraps off Alice. That asymmetry
     // is the realistic case: someone has to be first.
-    let alice_disco = match Discovery::join(
-        alice.gossip(),
-        &network,
-        vec![],
-        alice_id.to_string(),
-    )
-    .await
-    {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("skipping: alice could not join gossip: {e}");
-            return;
-        }
-    };
+    let alice_disco =
+        match Discovery::join(alice.gossip(), &network, vec![], alice_id.to_string()).await {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("skipping: alice could not join gossip: {e}");
+                return;
+            }
+        };
 
-    let bob_disco = match Discovery::join(
-        bob.gossip(),
-        &network,
-        vec![alice_id],
-        bob_id.to_string(),
-    )
-    .await
-    {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("skipping: bob could not join gossip: {e}");
-            return;
-        }
-    };
+    let bob_disco =
+        match Discovery::join(bob.gossip(), &network, vec![alice_id], bob_id.to_string()).await {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("skipping: bob could not join gossip: {e}");
+                return;
+            }
+        };
 
     // Both announce themselves.
     if let Err(e) = alice_disco

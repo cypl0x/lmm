@@ -15,8 +15,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use iroh::EndpointId;
 use futures::StreamExt;
+use iroh::EndpointId;
 use iroh_gossip::api::Event;
 use iroh_gossip::net::Gossip;
 use iroh_gossip::proto::TopicId;

@@ -171,7 +171,10 @@ mod tests {
         let p = StorePath::new(HELLO).unwrap();
         assert_eq!(p.hash_part(), "9nlmm9v8pxzr3f0y8k1qd7hjw8vghnvv");
         assert_eq!(p.name(), "hello-2.12.1");
-        assert_eq!(p.base_name(), "9nlmm9v8pxzr3f0y8k1qd7hjw8vghnvv-hello-2.12.1");
+        assert_eq!(
+            p.base_name(),
+            "9nlmm9v8pxzr3f0y8k1qd7hjw8vghnvv-hello-2.12.1"
+        );
         assert_eq!(p.as_str(), HELLO);
         assert!(!p.is_derivation());
     }

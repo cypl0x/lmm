@@ -12,7 +12,7 @@
 use std::path::Path;
 use std::process::Stdio;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use lmm_nix::{Derivation, StorePath};
 use tokio::process::Command;
 
@@ -249,7 +249,7 @@ mod tests {
         assert!(drv.output("out").is_some());
 
         // And the store layer must agree the derivation exists.
-        let closure = lmm_nix::store::closure(&[drv_path.clone()], false)
+        let closure = lmm_nix::store::closure(std::slice::from_ref(&drv_path), false)
             .await
             .unwrap();
         assert!(

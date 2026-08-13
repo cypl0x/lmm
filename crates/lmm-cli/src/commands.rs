@@ -1,12 +1,12 @@
 //! Command implementations.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use lmm_core::{Capabilities, Config, Limits, Paths, Scheduler};
-use lmm_net::{identity, AccessPolicy, Market, Node};
+use lmm_net::{AccessPolicy, Market, Node, identity};
 
 use crate::cli::{self, BuildArgs, BuildersArgs, ConfigAction, ConfigArgs, PeersArgs, ServeArgs};
 use crate::nix;
-use crate::ui::{self, format_bytes, Style, Table};
+use crate::ui::{self, Style, Table, format_bytes};
 
 /// Shared context every command receives.
 pub struct Ctx {
@@ -27,7 +27,11 @@ impl Ctx {
             config,
             paths,
             // JSON output must never contain escape codes.
-            style: if json { Style::plain() } else { Style::detect() },
+            style: if json {
+                Style::plain()
+            } else {
+                Style::detect()
+            },
             json,
         })
     }
@@ -175,11 +179,7 @@ pub async fn id(ctx: &Ctx) -> Result<()> {
     println!();
     println!("  {}", s.cyan(&peer_id.to_string()));
     println!();
-    println!(
-        "  {} {}",
-        s.dim("short:"),
-        identity::short_id(&peer_id)
-    );
+    println!("  {} {}", s.dim("short:"), identity::short_id(&peer_id));
     println!(
         "  {} {}",
         s.dim("key:  "),
@@ -205,8 +205,7 @@ pub async fn serve(ctx: &Ctx, args: &ServeArgs) -> Result<()> {
 
     let mut caps = Capabilities::detect();
     // Features the operator asserts but which cannot be probed for.
-    caps.features
-        .extend(args.features.iter().cloned());
+    caps.features.extend(args.features.iter().cloned());
     caps.features
         .extend(ctx.config.serve.extra_features.iter().cloned());
 
@@ -420,7 +419,10 @@ pub async fn peers(ctx: &Ctx, args: &PeersArgs) -> Result<()> {
         return Ok(());
     }
 
-    let mut t = Table::new(*s, ["PEER", "LABEL", "SYSTEM", "CAPACITY", "FEATURES", "SEEN"]);
+    let mut t = Table::new(
+        *s,
+        ["PEER", "LABEL", "SYSTEM", "CAPACITY", "FEATURES", "SEEN"],
+    );
     for p in &peers {
         let capacity = if !p.accepting {
             s.yellow("paused")
@@ -519,10 +521,7 @@ async fn gather_bootstrap(
         })
         .collect();
 
-    match lmm_net::discovery::LocalDiscovery::start(
-        node.endpoint(),
-        &ctx.config.network.network,
-    ) {
+    match lmm_net::discovery::LocalDiscovery::start(node.endpoint(), &ctx.config.network.network) {
         Ok(local) => {
             // Spend at most half the budget looking locally, leaving the rest
             // for gossip itself to converge.
@@ -586,8 +585,7 @@ pub async fn builders(ctx: &Ctx, args: &BuildersArgs) -> Result<()> {
 
     match &args.output {
         Some(path) => {
-            std::fs::write(path, &out)
-                .with_context(|| format!("writing {}", path.display()))?;
+            std::fs::write(path, &out).with_context(|| format!("writing {}", path.display()))?;
             if !ctx.json {
                 println!("Wrote {} builder(s) to {}", peers.len(), path.display());
             }
@@ -740,10 +738,7 @@ pub async fn build(ctx: &Ctx, args: &BuildArgs) -> Result<()> {
         }
 
         if !ctx.json {
-            println!(
-                "{}",
-                s.dim("no suitable peer available — building locally")
-            );
+            println!("{}", s.dim("no suitable peer available — building locally"));
         }
         nix::build_locally(&drv_path).await?;
         report_success(ctx, &drv, "local");

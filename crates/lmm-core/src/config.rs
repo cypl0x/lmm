@@ -18,7 +18,7 @@ pub struct Config {
     pub network: NetworkConfig,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServeConfig {
     /// Start serving automatically when a UI shell launches.
@@ -35,18 +35,6 @@ pub struct ServeConfig {
     /// Useful for capabilities that cannot be probed — a licensed toolchain, a
     /// hardware token, a fast uplink.
     pub extra_features: Vec<String>,
-}
-
-impl Default for ServeConfig {
-    fn default() -> Self {
-        Self {
-            autostart: false,
-            limits: None,
-            allow_peers: Vec::new(),
-            deny_peers: Vec::new(),
-            extra_features: Vec::new(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -170,8 +158,7 @@ impl Config {
     pub fn load_from(path: &Path) -> anyhow::Result<Self> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
-        serde_json::from_str(&text)
-            .map_err(|e| anyhow::anyhow!("parsing {}: {e}", path.display()))
+        serde_json::from_str(&text).map_err(|e| anyhow::anyhow!("parsing {}: {e}", path.display()))
     }
 
     /// Write configuration atomically.

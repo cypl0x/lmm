@@ -24,20 +24,23 @@
 use std::sync::Arc;
 
 use lmm_core::{Capabilities, Config, Limits, Paths};
-use rmcp::handler::server::router::tool::ToolRouter;
+
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
     CallToolResult, ContentBlock, ErrorData, Implementation, ServerCapabilities, ServerInfo,
 };
-use rmcp::{tool, tool_handler, tool_router, ServerHandler};
+use rmcp::{ServerHandler, tool, tool_handler, tool_router};
 use serde::{Deserialize, Serialize};
 
 /// The lmm MCP server.
+///
+/// No `tool_router` field: `#[tool_handler]` dispatches through the generated
+/// `Self::tool_router()` associated function, so storing one per instance would
+/// be dead weight.
 #[derive(Clone)]
 pub struct LmmServer {
     config: Arc<Config>,
     paths: Arc<Paths>,
-    tool_router: ToolRouter<Self>,
 }
 
 // -----------------------------------------------------------------------------
@@ -92,7 +95,6 @@ impl LmmServer {
         Self {
             config: Arc::new(config),
             paths: Arc::new(paths),
-            tool_router: Self::tool_router(),
         }
     }
 
@@ -338,7 +340,7 @@ impl LmmServer {
         timeout: std::time::Duration,
     ) -> anyhow::Result<Vec<lmm_net::Advertisement>> {
         use lmm_core::Scheduler;
-        use lmm_net::{identity, AccessPolicy, Node};
+        use lmm_net::{AccessPolicy, Node, identity};
 
         self.paths.ensure_dirs()?;
         let key = identity::load_or_create_secret_key(&self.paths.secret_key_file())?;
@@ -456,8 +458,8 @@ fn error_result(message: &str) -> CallToolResult {
 
 /// Run the MCP server over stdio.
 pub async fn serve_stdio(config: Config, paths: Paths) -> anyhow::Result<()> {
-    use rmcp::transport::io::stdio;
     use rmcp::ServiceExt;
+    use rmcp::transport::io::stdio;
 
     let service = LmmServer::new(config, paths).serve(stdio()).await?;
     service.waiting().await?;
@@ -492,7 +494,11 @@ mod tests {
     #[test]
     fn every_tool_is_registered_and_described() {
         let router = LmmServer::tool_router();
-        let names: Vec<_> = router.list_all().iter().map(|t| t.name.to_string()).collect();
+        let names: Vec<_> = router
+            .list_all()
+            .iter()
+            .map(|t| t.name.to_string())
+            .collect();
 
         for expected in ["lmm_status", "lmm_peers", "lmm_inspect", "lmm_build"] {
             assert!(names.contains(&expected.to_string()), "missing {expected}");
@@ -515,9 +521,18 @@ mod tests {
         // owner's decision. An agent that could flip it could quietly turn a
         // laptop into a public build farm.
         let router = LmmServer::tool_router();
-        let names: Vec<_> = router.list_all().iter().map(|t| t.name.to_string()).collect();
+        let names: Vec<_> = router
+            .list_all()
+            .iter()
+            .map(|t| t.name.to_string())
+            .collect();
 
-        for forbidden in ["lmm_serve", "lmm_set_limits", "lmm_allow_peer", "lmm_config_set"] {
+        for forbidden in [
+            "lmm_serve",
+            "lmm_set_limits",
+            "lmm_allow_peer",
+            "lmm_config_set",
+        ] {
             assert!(
                 !names.contains(&forbidden.to_string()),
                 "{forbidden} must not be exposed over MCP"
@@ -562,7 +577,12 @@ mod tests {
 
         assert!(value["system"].as_str().unwrap().contains('-'));
         assert!(value["cpu"]["logical_cores"].as_u64().unwrap() >= 1);
-        assert!(value["serve_limits"]["max_concurrent_builds"].as_u64().unwrap() >= 1);
+        assert!(
+            value["serve_limits"]["max_concurrent_builds"]
+                .as_u64()
+                .unwrap()
+                >= 1
+        );
     }
 
     #[tokio::test]
@@ -613,7 +633,7 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
 
         assert!(value["system"].as_str().unwrap().contains('-'));
-        assert!(value["outputs"].as_array().unwrap().len() >= 1);
+        assert!(!value["outputs"].as_array().unwrap().is_empty());
     }
 
     #[tokio::test]

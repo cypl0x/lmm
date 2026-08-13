@@ -18,7 +18,7 @@
 use std::time::Instant;
 
 use lmm_nix::serve::{BuildOptions, BuildResult, ServeClient};
-use lmm_nix::{store, Derivation, StorePath};
+use lmm_nix::{Derivation, StorePath, store};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::Error;
@@ -30,9 +30,14 @@ use crate::Error;
 #[derive(Debug, Clone)]
 pub enum Progress {
     /// Computed the local input closure.
-    ClosureComputed { total: usize },
+    ClosureComputed {
+        total: usize,
+    },
     /// The peer answered which paths it already has.
-    Negotiated { missing: usize, already_present: usize },
+    Negotiated {
+        missing: usize,
+        already_present: usize,
+    },
     /// Uploading one path.
     Uploading {
         path: StorePath,
@@ -41,10 +46,16 @@ pub enum Progress {
         bytes: u64,
     },
     /// All inputs are in place; the build has started.
-    Building { drv: StorePath },
+    Building {
+        drv: StorePath,
+    },
     /// Fetching one output back.
-    Downloading { path: StorePath },
-    Finished { result: Box<BuildResult> },
+    Downloading {
+        path: StorePath,
+    },
+    Finished {
+        result: Box<BuildResult>,
+    },
 }
 
 /// Outcome of a dispatched build.
@@ -157,15 +168,13 @@ where
 
     // 5. Bring the outputs home. Only paths we do not already have, so a
     //    partially-cached result does not re-download.
-    let output_paths: Vec<_> = drv
-        .outputs
-        .iter()
-        .filter_map(|o| o.path.clone())
-        .collect();
+    let output_paths: Vec<_> = drv.outputs.iter().filter_map(|o| o.path.clone()).collect();
 
     let already_local = store::valid_paths(&output_paths).await?;
-    let already_local: std::collections::HashSet<_> =
-        already_local.iter().map(|p| p.as_str().to_string()).collect();
+    let already_local: std::collections::HashSet<_> = already_local
+        .iter()
+        .map(|p| p.as_str().to_string())
+        .collect();
 
     let mut downloaded = 0usize;
     for path in &output_paths {
@@ -279,17 +288,12 @@ mod tests {
             r#"Derive([("out","/nix/store/1p0y7ivvw1hf6lg1s0v2j1zshdc4y0ky-x","","")],[],[],"x86_64-linux","/bin/sh",[],[])"#,
         )
         .unwrap();
-        let drv_path =
-            StorePath::new("/nix/store/1p0y7ivvw1hf6lg1s0v2j1zshdc4y0ky-x.drv").unwrap();
+        let drv_path = StorePath::new("/nix/store/1p0y7ivvw1hf6lg1s0v2j1zshdc4y0ky-x.drv").unwrap();
 
         let mut saw_progress = false;
-        let err = dispatch_build(
-            client,
-            &drv_path,
-            &drv,
-            &BuildOptions::default(),
-            |_| saw_progress = true,
-        )
+        let err = dispatch_build(client, &drv_path, &drv, &BuildOptions::default(), |_| {
+            saw_progress = true
+        })
         .await
         .unwrap_err();
 

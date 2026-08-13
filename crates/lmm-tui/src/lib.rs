@@ -12,7 +12,7 @@ use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use futures::StreamExt;
 use lmm_core::{Capabilities, Config, Limits, Paths, Scheduler};
-use lmm_net::{identity, AccessPolicy, Node};
+use lmm_net::{AccessPolicy, Node, identity};
 
 use state::{App, ServeState, ToastKind};
 
@@ -385,7 +385,10 @@ mod tests {
         apply(&mut a, Action::Quit);
 
         assert!(!a.show_help);
-        assert!(!a.should_quit, "first escape should close help, not the app");
+        assert!(
+            !a.should_quit,
+            "first escape should close help, not the app"
+        );
 
         apply(&mut a, Action::Quit);
         assert!(a.should_quit);

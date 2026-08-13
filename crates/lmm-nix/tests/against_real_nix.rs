@@ -40,11 +40,8 @@ fn make_tree(root: &Path) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(
-            root.join("bin/run"),
-            std::fs::Permissions::from_mode(0o755),
-        )
-        .unwrap();
+        std::fs::set_permissions(root.join("bin/run"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
         std::os::unix::fs::symlink("share/doc/README", root.join("readme-link")).unwrap();
         std::os::unix::fs::symlink("/absolute/dangling", root.join("dangling")).unwrap();
     }

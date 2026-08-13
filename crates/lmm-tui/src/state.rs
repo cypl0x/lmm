@@ -251,11 +251,18 @@ impl App {
 
     /// Free capacity across all known peers.
     pub fn total_free_slots(&self) -> usize {
-        self.peers.iter().filter(|p| p.accepting).map(|p| p.free_slots).sum()
+        self.peers
+            .iter()
+            .filter(|p| p.accepting)
+            .map(|p| p.free_slots)
+            .sum()
     }
 
     pub fn accepting_peers(&self) -> usize {
-        self.peers.iter().filter(|p| p.accepting && p.free_slots > 0).count()
+        self.peers
+            .iter()
+            .filter(|p| p.accepting && p.free_slots > 0)
+            .count()
     }
 }
 

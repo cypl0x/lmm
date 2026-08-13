@@ -1,0 +1,36 @@
+[package]
+name = "lmm-gui"
+description = "lmm desktop shell, built on GPUI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "lmm-gui"
+path = "src/main.rs"
+
+[dependencies]
+lmm-nix = { workspace = true }
+lmm-core = { workspace = true }
+lmm-net = { workspace = true }
+
+gpui = "0.2"
+
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = [
+  "test-util",
+  "macros",
+  "rt-multi-thread",
+] }
+
+[lib]
+name = "lmm_gui"
+path = "src/lib.rs"

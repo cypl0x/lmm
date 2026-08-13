@@ -38,12 +38,9 @@ fn load_secret_key(path: &Path) -> Result<SecretKey, Error> {
         .decode(text.trim().as_bytes())
         .map_err(|e| Error::Identity(format!("{}: {e}", path.display())))?;
 
-    let bytes: [u8; 32] = bytes.try_into().map_err(|_| {
-        Error::Identity(format!(
-            "{}: expected a 32-byte key",
-            path.display()
-        ))
-    })?;
+    let bytes: [u8; 32] = bytes
+        .try_into()
+        .map_err(|_| Error::Identity(format!("{}: expected a 32-byte key", path.display())))?;
     Ok(SecretKey::from_bytes(&bytes))
 }
 
@@ -117,7 +114,11 @@ mod tests {
         load_or_create_secret_key(&path).unwrap();
 
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o077, 0, "key file is group/world accessible: {mode:o}");
+        assert_eq!(
+            mode & 0o077,
+            0,
+            "key file is group/world accessible: {mode:o}"
+        );
     }
 
     #[test]

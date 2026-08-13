@@ -179,7 +179,8 @@ impl Capabilities {
     /// This is the scheduling gate: it answers "is this peer eligible?", not
     /// "is this peer the best choice?".
     pub fn can_build(&self, drv: &lmm_nix::Derivation) -> bool {
-        self.supports_system(&drv.platform) && self.supports_features(&drv.required_system_features())
+        self.supports_system(&drv.platform)
+            && self.supports_features(&drv.required_system_features())
     }
 
     /// A one-line human summary, for `lmm status` and peer lists.
@@ -547,8 +548,13 @@ fn free_space(path: &Path) -> Option<u64> {
     };
 
     // Blocks available to unprivileged users, times the fragment size.
-    let avail = u64::try_from(stat.f_bavail).ok()?;
-    let frsize = u64::try_from(stat.f_frsize).ok()?;
+    //
+    // The casts are widening on every supported platform (these fields are
+    // u32 on macOS and u64 on Linux), so `as` is exact here rather than
+    // lossy — but it must stay a cast, since try_from would be a no-op on one
+    // platform and clippy rejects it.
+    let avail = stat.f_bavail as u64;
+    let frsize = stat.f_frsize as u64;
     Some(avail.saturating_mul(frsize))
 }
 

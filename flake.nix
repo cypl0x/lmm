@@ -132,8 +132,12 @@
             udev
             # gpui / wayland + x11
             vulkan-loader
+            # gpui links against these directly; the X11 backend needs xcb and
+            # xkbcommon-x11 even on a Wayland session, because it decides at
+            # runtime which to use.
             wayland
             libxkbcommon
+            libxcb
             libx11
             libxcursor
             libxi
@@ -199,6 +203,39 @@
           }
         );
 
+        # The desktop shell, built separately: gpui pulls a large graphics
+        # stack, so `nix run` on the CLI should not have to wait for it.
+        lmm-gui = craneLib.buildPackage (
+          commonArgs
+          // {
+            inherit cargoArtifacts;
+            pname = "lmm-gui";
+            cargoExtraArgs = "--locked --bin lmm-gui --package lmm-gui";
+            doCheck = false;
+
+            nativeBuildInputs = commonArgs.nativeBuildInputs ++ [ pkgs.makeWrapper ];
+
+            postInstall = ''
+              wrapProgram $out/bin/lmm-gui \
+                --suffix PATH : ${lib.makeBinPath [ pkgs.nix ]} \
+                --suffix LD_LIBRARY_PATH : ${lib.makeLibraryPath linuxDeps}
+
+              install -Dm644 ${./nix/flatpak/net.lmm.Lmm.desktop} \
+                $out/share/applications/net.lmm.Lmm.desktop
+              install -Dm644 ${./nix/flatpak/net.lmm.Lmm.metainfo.xml} \
+                $out/share/metainfo/net.lmm.Lmm.metainfo.xml
+            '';
+
+            meta = {
+              description = "lmm desktop shell";
+              homepage = "https://github.com/wolfhard/lmm";
+              license = lib.licenses.mit;
+              mainProgram = "lmm-gui";
+              platforms = lib.platforms.linux ++ lib.platforms.darwin;
+            };
+          }
+        );
+
         # ---------------------------------------------------------------------
         # Cross compilation
         #
@@ -212,7 +249,9 @@
           let
             crossPkgs = import nixpkgs {
               inherit system;
-              crossSystem = { config = crossSystem; };
+              crossSystem = {
+                config = crossSystem;
+              };
               overlays = [ (import rust-overlay) ];
             };
 
@@ -264,19 +303,22 @@
         # build inside flatpak-builder: the Nix build is the reproducible one,
         # and building twice invites the two to disagree.
         # ---------------------------------------------------------------------
-        flatpak = pkgs.runCommand "lmm-flatpak" {
-          nativeBuildInputs = [ pkgs.flatpak-builder ];
-          meta.description = "Flatpak bundle of lmm";
-        } ''
-          mkdir -p $out
-          cp ${./nix/flatpak/net.lmm.Lmm.yml} $out/net.lmm.Lmm.yml
-          cp ${./nix/flatpak/net.lmm.Lmm.desktop} $out/net.lmm.Lmm.desktop
-          cp ${./nix/flatpak/net.lmm.Lmm.metainfo.xml} $out/net.lmm.Lmm.metainfo.xml
+        flatpak =
+          pkgs.runCommand "lmm-flatpak"
+            {
+              nativeBuildInputs = [ pkgs.flatpak-builder ];
+              meta.description = "Flatpak bundle of lmm";
+            }
+            ''
+              mkdir -p $out
+              cp ${./nix/flatpak/net.lmm.Lmm.yml} $out/net.lmm.Lmm.yml
+              cp ${./nix/flatpak/net.lmm.Lmm.desktop} $out/net.lmm.Lmm.desktop
+              cp ${./nix/flatpak/net.lmm.Lmm.metainfo.xml} $out/net.lmm.Lmm.metainfo.xml
 
-          # Record which store path the manifest refers to, so a bundle can be
-          # traced back to the exact build it came from.
-          echo "${lmm}" > $out/nix-store-path
-        '';
+              # Record which store path the manifest refers to, so a bundle can be
+              # traced back to the exact build it came from.
+              echo "${lmm}" > $out/nix-store-path
+            '';
 
         treefmt = treefmt-nix.lib.evalModule pkgs {
           projectRootFile = "flake.nix";
@@ -289,20 +331,20 @@
         };
       in
       {
-        packages =
-          {
-            default = lmm;
-            inherit lmm;
-          }
-          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-            inherit flatpak;
-            lmm-windows-x86_64 = crossFor "x86_64-w64-mingw32" "x86_64-pc-windows-gnu";
-            lmm-windows-aarch64 = crossFor "aarch64-w64-mingw32" "aarch64-pc-windows-gnullvm";
-          };
+        packages = {
+          default = lmm;
+          inherit lmm lmm-gui;
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          inherit flatpak;
+          lmm-windows-x86_64 = crossFor "x86_64-w64-mingw32" "x86_64-pc-windows-gnu";
+          lmm-windows-aarch64 = crossFor "aarch64-w64-mingw32" "aarch64-pc-windows-gnullvm";
+        };
 
         apps = {
           default = flake-utils.lib.mkApp { drv = lmm; };
           lmm = flake-utils.lib.mkApp { drv = lmm; };
+          gui = flake-utils.lib.mkApp { drv = lmm-gui; };
         };
 
         checks = {

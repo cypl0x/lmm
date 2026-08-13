@@ -25,8 +25,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::store_path::StorePath;
 use crate::Error;
+use crate::store_path::StorePath;
 
 /// One output of a derivation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -442,11 +442,7 @@ fn utf8_len(b: u8) -> usize {
 }
 
 fn non_empty(s: String) -> Option<String> {
-    if s.is_empty() {
-        None
-    } else {
-        Some(s)
-    }
+    if s.is_empty() { None } else { Some(s) }
 }
 
 fn write_quoted(out: &mut String, s: &str) {
@@ -522,7 +518,10 @@ mod tests {
         let src = r#"Derive([("out","/nix/store/1p0y7ivvw1hf6lg1s0v2j1zshdc4y0ky-src","sha256","1lcnfn2nnzr7bqpq0jq8pjhfsqpb5b0f5xzvxk9rvmqxvqi6c8pq")],[],[],"x86_64-linux","/bin/sh",[],[])"#;
         let d = Derivation::parse(src).unwrap();
         assert!(d.is_fixed_output());
-        assert_eq!(d.output("out").unwrap().hash_algo.as_deref(), Some("sha256"));
+        assert_eq!(
+            d.output("out").unwrap().hash_algo.as_deref(),
+            Some("sha256")
+        );
     }
 
     #[test]

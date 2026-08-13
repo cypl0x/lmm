@@ -17,7 +17,10 @@ fn main() -> std::process::ExitCode {
     // Build the runtime explicitly rather than via #[tokio::main] so that
     // failures during startup are reported through the same error path as
     // everything else.
-    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
         Ok(rt) => rt,
         Err(e) => {
             eprintln!("error: cannot start async runtime: {e}");
@@ -68,11 +71,11 @@ async fn run(cli: Cli) -> Result<()> {
 }
 
 fn init_tracing(cli: &Cli) {
-    use tracing_subscriber::{fmt, EnvFilter};
+    use tracing_subscriber::{EnvFilter, fmt};
 
     // An explicit RUST_LOG always wins; the flags only set the default.
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(cli.log_filter()));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(cli.log_filter()));
 
     fmt()
         .with_env_filter(filter)

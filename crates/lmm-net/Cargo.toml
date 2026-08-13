@@ -36,7 +36,11 @@ tempfile = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = [
+  "test-util",
+  "macros",
+  "rt-multi-thread",
+] }
 tracing-subscriber = { workspace = true }
 
 # blake3 ships hand-written SIMD assembly that does not link under the

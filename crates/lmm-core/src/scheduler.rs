@@ -18,8 +18,8 @@
 //! someone else.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
@@ -153,8 +153,13 @@ pub enum JobState {
     /// Admitted, waiting for a concurrency slot.
     Queued,
     /// Input closure is being transferred from the client.
-    Transferring { received_bytes: u64, total_bytes: u64 },
-    Building { started: SystemTime },
+    Transferring {
+        received_bytes: u64,
+        total_bytes: u64,
+    },
+    Building {
+        started: SystemTime,
+    },
     /// Built; outputs are going back to the client.
     Returning,
     Completed {
@@ -409,7 +414,10 @@ impl Scheduler {
             // The semaphore is owned by `Inner` and never closed, so this
             // cannot fail while a `Scheduler` handle exists.
             .expect("scheduler semaphore is never closed");
-        JobSlot { id, _permit: permit }
+        JobSlot {
+            id,
+            _permit: permit,
+        }
     }
 
     /// Try to take a slot without waiting.
@@ -419,7 +427,10 @@ impl Scheduler {
             .clone()
             .try_acquire_owned()
             .ok()
-            .map(|permit| JobSlot { id, _permit: permit })
+            .map(|permit| JobSlot {
+                id,
+                _permit: permit,
+            })
     }
 
     pub async fn set_state(&self, id: JobId, state: JobState) {
@@ -445,7 +456,7 @@ impl Scheduler {
     /// All tracked jobs, newest first.
     pub async fn jobs(&self) -> Vec<Job> {
         let mut jobs: Vec<_> = self.inner.jobs.lock().await.values().cloned().collect();
-        jobs.sort_by(|a, b| b.id.cmp(&a.id));
+        jobs.sort_by_key(|j| std::cmp::Reverse(j.id));
         jobs
     }
 
@@ -650,7 +661,13 @@ mod tests {
         let s = Scheduler::new(test_caps(), Limits::from_capabilities(&test_caps()));
 
         let id = s
-            .admit(&drv("x86_64-linux", ""), "d".into(), "p".into(), None, healthy())
+            .admit(
+                &drv("x86_64-linux", ""),
+                "d".into(),
+                "p".into(),
+                None,
+                healthy(),
+            )
             .await
             .unwrap();
         let slot = s.acquire_slot(id).await;
@@ -667,10 +684,11 @@ mod tests {
         assert_eq!(slot.id, id);
 
         s.resume();
-        assert!(s
-            .check_admission(&drv("x86_64-linux", ""), None, healthy())
-            .await
-            .is_ok());
+        assert!(
+            s.check_admission(&drv("x86_64-linux", ""), None, healthy())
+                .await
+                .is_ok()
+        );
     }
 
     #[tokio::test]
@@ -719,7 +737,13 @@ mod tests {
     async fn tracks_state_transitions_and_counts_outcomes() {
         let s = Scheduler::new(test_caps(), Limits::from_capabilities(&test_caps()));
         let id = s
-            .admit(&drv("x86_64-linux", ""), "d".into(), "p".into(), None, healthy())
+            .admit(
+                &drv("x86_64-linux", ""),
+                "d".into(),
+                "p".into(),
+                None,
+                healthy(),
+            )
             .await
             .unwrap();
 
@@ -748,11 +772,23 @@ mod tests {
         let s = Scheduler::new(test_caps(), Limits::from_capabilities(&test_caps()));
 
         let done = s
-            .admit(&drv("x86_64-linux", ""), "a".into(), "p".into(), None, healthy())
+            .admit(
+                &drv("x86_64-linux", ""),
+                "a".into(),
+                "p".into(),
+                None,
+                healthy(),
+            )
             .await
             .unwrap();
         let live = s
-            .admit(&drv("x86_64-linux", ""), "b".into(), "p".into(), None, healthy())
+            .admit(
+                &drv("x86_64-linux", ""),
+                "b".into(),
+                "p".into(),
+                None,
+                healthy(),
+            )
             .await
             .unwrap();
 
