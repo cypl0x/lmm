@@ -268,10 +268,22 @@ pub async fn serve(ctx: &Ctx, args: &ServeArgs) -> Result<()> {
     println!();
     println!("{}", s.dim("Press Ctrl-C to stop."));
 
-    // Announce ourselves, and keep the advertisement fresh so peers do not
-    // expire us. Publishing live slot counts is what lets clients route around
-    // a machine that is already busy.
-    let market = Market::new(peer_id.to_string());
+    // Join the market and announce ourselves. A server advertises on the local
+    // network too, so clients on the same LAN find it without configuration.
+    let bootstrap = gather_bootstrap(ctx, &node, std::time::Duration::from_secs(3)).await;
+
+    let discovery = lmm_net::discovery::Discovery::join(
+        node.gossip(),
+        &ctx.config.network.network,
+        bootstrap,
+        peer_id.to_string(),
+    )
+    .await
+    .context("joining the market")?;
+
+    // Keep the advertisement fresh so peers do not expire us, and so the live
+    // slot count stays accurate — that is what lets clients route around a
+    // machine that is already busy rather than queueing behind it.
     let refresher = {
         let scheduler = scheduler.clone();
         let caps = caps.clone();
@@ -279,9 +291,10 @@ pub async fn serve(ctx: &Ctx, args: &ServeArgs) -> Result<()> {
         let label = hostname();
         let total = limits.max_jobs;
         tokio::spawn(async move {
+            // Refresh well inside the advertisement TTL, so one dropped
+            // message cannot make us vanish from the network.
             let mut tick = tokio::time::interval(std::time::Duration::from_secs(60));
             loop {
-                tick.tick().await;
                 let ad = lmm_net::Advertisement::new(
                     peer_id.clone(),
                     label.clone(),
@@ -290,9 +303,10 @@ pub async fn serve(ctx: &Ctx, args: &ServeArgs) -> Result<()> {
                     total,
                     !scheduler.is_paused(),
                 );
-                if let Err(e) = market.publish(&ad) {
-                    tracing::warn!(error = %e, "failed to refresh advertisement");
+                if let Err(e) = discovery.announce(&ad).await {
+                    tracing::warn!(error = %e, "failed to announce");
                 }
+                tick.tick().await;
             }
         })
     };
@@ -373,13 +387,15 @@ fn hostname() -> String {
 
 pub async fn peers(ctx: &Ctx, args: &PeersArgs) -> Result<()> {
     let timeout = cli::parse_duration(&args.timeout).map_err(|e| anyhow::anyhow!(e))?;
-    let market = discover(ctx, timeout).await?;
+    // Ask for a large number so the wait runs the full timeout and collects
+    // as many peers as announce in that window.
+    let (node, found) = discover(ctx, timeout, usize::MAX).await?;
+    let _ = node.shutdown().await;
 
-    let mut peers = if args.all {
-        market.all_peers()
-    } else {
-        market.peers()
-    };
+    let mut peers = found;
+    if !args.all {
+        peers.retain(|p| p.accepting);
+    }
 
     if let Some(system) = &args.system {
         peers.retain(|p| p.capabilities.supports_system(system));
@@ -433,22 +449,105 @@ pub async fn peers(ctx: &Ctx, args: &PeersArgs) -> Result<()> {
     Ok(())
 }
 
-/// Join the network and gather advertisements for `timeout`.
-async fn discover(ctx: &Ctx, timeout: std::time::Duration) -> Result<Market> {
+/// Join the network and gather advertisements for up to `timeout`.
+///
+/// Returns the node alongside the peers so the caller can reuse the same
+/// endpoint to dispatch a build — binding a second one would waste a NAT
+/// traversal and give the peer a different identity to authorise.
+///
+/// Discovery is best-effort throughout: a machine with no network gets an
+/// empty list promptly rather than an error, so `lmm peers` never hangs and
+/// `lmm build` still falls back to building locally.
+async fn discover(
+    ctx: &Ctx,
+    timeout: std::time::Duration,
+    want_peers: usize,
+) -> Result<(Node, Vec<lmm_net::Advertisement>)> {
     ctx.paths.ensure_dirs()?;
     let key = identity::load_or_create_secret_key(&ctx.paths.secret_key_file())?;
     let peer_id = key.public().to_string();
 
-    let market = Market::new(peer_id);
+    let caps = Capabilities::detect();
+    let scheduler = Scheduler::new(caps.clone(), Limits::from_capabilities(&caps));
+    let node = Node::spawn(key, scheduler, AccessPolicy::default())
+        .await
+        .context("starting the local node")?;
 
-    // Discovery is best-effort: a machine with no network still gets a usable
-    // (empty) answer rather than an error, so `lmm peers` never hangs.
-    let _ = tokio::time::timeout(timeout, async {
-        tokio::time::sleep(timeout).await;
-    })
-    .await;
+    let bootstrap = gather_bootstrap(ctx, &node, timeout).await;
 
-    Ok(market)
+    let discovery = match lmm_net::discovery::Discovery::join(
+        node.gossip(),
+        &ctx.config.network.network,
+        bootstrap,
+        peer_id,
+    )
+    .await
+    {
+        Ok(d) => d,
+        Err(e) => {
+            tracing::debug!(error = %e, "could not join the gossip network");
+            return Ok((node, Vec::new()));
+        }
+    };
+
+    let peers = discovery.wait_for_peers(want_peers, timeout).await;
+    Ok((node, peers))
+}
+
+/// Collect peers to seed gossip with: configured bootstrap ids, plus anything
+/// found on the local network.
+///
+/// Gossip cannot bootstrap itself, so without this a machine with no
+/// hand-written bootstrap id would never find anyone. mDNS makes the common
+/// case — a few machines on the same network — work with no configuration.
+async fn gather_bootstrap(
+    ctx: &Ctx,
+    node: &Node,
+    timeout: std::time::Duration,
+) -> Vec<lmm_net::EndpointId> {
+    let mut bootstrap: Vec<_> = ctx
+        .config
+        .network
+        .bootstrap
+        .iter()
+        .filter_map(|s| match identity::parse_peer_id(s) {
+            Ok(id) => Some(id),
+            Err(e) => {
+                tracing::warn!(peer = %s, error = %e, "ignoring malformed bootstrap peer");
+                None
+            }
+        })
+        .collect();
+
+    match lmm_net::discovery::LocalDiscovery::start(
+        node.endpoint(),
+        &ctx.config.network.network,
+    ) {
+        Ok(local) => {
+            // Spend at most half the budget looking locally, leaving the rest
+            // for gossip itself to converge.
+            let budget = timeout / 2;
+            for id in local.peers(8, budget).await {
+                if id != node.peer_id() && !bootstrap.contains(&id) {
+                    bootstrap.push(id);
+                }
+            }
+        }
+        Err(e) => {
+            // A machine with mDNS blocked is still perfectly usable with
+            // configured bootstrap peers.
+            tracing::debug!(error = %e, "local network discovery unavailable");
+        }
+    }
+
+    bootstrap
+}
+
+/// Build a market view from a list of advertisements, for filtering and ranking.
+fn market_of(own_id: &str, peers: &[lmm_net::Advertisement]) -> Market {
+    let market = Market::new(own_id.to_string());
+    market.absorb(peers);
+    market
 }
 
 // -----------------------------------------------------------------------------
@@ -457,7 +556,8 @@ async fn discover(ctx: &Ctx, timeout: std::time::Duration) -> Result<Market> {
 
 pub async fn builders(ctx: &Ctx, args: &BuildersArgs) -> Result<()> {
     let timeout = cli::parse_duration(&args.timeout).map_err(|e| anyhow::anyhow!(e))?;
-    let market = discover(ctx, timeout).await?;
+    let (node, peers) = discover(ctx, timeout, usize::MAX).await?;
+    let _ = node.shutdown().await;
 
     let mut out = String::new();
     out.push_str("# Generated by `lmm builders`.\n");
@@ -465,7 +565,6 @@ pub async fn builders(ctx: &Ctx, args: &BuildersArgs) -> Result<()> {
     out.push_str("#\n");
     out.push_str("# Fields: uri system(s) ssh-key max-jobs speed features mandatory-features\n\n");
 
-    let peers = market.peers();
     for p in &peers {
         if !p.accepting {
             continue;
@@ -616,12 +715,17 @@ pub async fn build(ctx: &Ctx, args: &BuildArgs) -> Result<()> {
         return Ok(());
     }
 
-    // Look for a peer that can take it.
+    // Look for a peer that can take it. One node serves both discovery and
+    // dispatch: binding a second endpoint would waste a NAT traversal and
+    // present the peer with a different identity to authorise.
     let timeout = ctx.config.build.dispatch_timeout;
-    let market = discover(ctx, std::time::Duration::from_millis(500)).await?;
-    let candidates = market.candidates_for(&drv);
+    let (node, found) = discover(ctx, timeout.min(std::time::Duration::from_secs(5)), 1).await?;
+
+    let own_id = node.peer_id().to_string();
+    let candidates = market_of(&own_id, &found).candidates_for(&drv);
 
     if candidates.is_empty() {
+        let _ = node.shutdown().await;
         if args.remote_only {
             bail!(
                 "no peer can build {} for {}{}",
@@ -649,13 +753,6 @@ pub async fn build(ctx: &Ctx, args: &BuildArgs) -> Result<()> {
     // Dispatch to candidates in rank order. A transient failure on one peer
     // falls through to the next rather than sinking the build — that
     // resilience is most of the point of having a network of them.
-    ctx.paths.ensure_dirs()?;
-    let key = identity::load_or_create_secret_key(&ctx.paths.secret_key_file())?;
-    let scheduler = Scheduler::new(Capabilities::detect(), Limits::from_capabilities(&caps_now()));
-    let node = Node::spawn(key, scheduler, AccessPolicy::default())
-        .await
-        .context("starting the local node to dispatch from")?;
-
     let mut last_error = None;
     for candidate in &candidates {
         if let Some(want) = &args.peer {
@@ -715,10 +812,6 @@ pub async fn build(ctx: &Ctx, args: &BuildArgs) -> Result<()> {
     nix::build_locally(&drv_path).await?;
     report_success(ctx, &drv, "local");
     Ok(())
-}
-
-fn caps_now() -> Capabilities {
-    Capabilities::detect()
 }
 
 /// Connect to one peer and run the build there.

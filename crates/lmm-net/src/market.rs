@@ -200,6 +200,23 @@ impl Market {
         Ok(())
     }
 
+    /// Insert advertisements collected elsewhere, bypassing the own-key rule.
+    ///
+    /// For assembling a read-only view from peers already gathered by a
+    /// [`crate::discovery::Discovery`] — the single-writer invariant protects
+    /// what a node *publishes* to the network, whereas these entries were
+    /// authored by their own peers and are only being copied locally.
+    pub fn absorb(&self, ads: &[Advertisement]) {
+        let map = self.peers_map();
+        for ad in ads {
+            let Ok(json) = serde_json::to_string(ad) else {
+                continue;
+            };
+            let _ = map.insert(&ad.peer_id, LoroValue::from(json));
+        }
+        self.doc.commit();
+    }
+
     /// Every non-stale advertisement, including this node's own.
     pub fn peers(&self) -> Vec<Advertisement> {
         self.all_peers()

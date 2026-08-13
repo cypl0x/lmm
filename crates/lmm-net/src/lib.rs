@@ -7,12 +7,17 @@
 //! * [`transport`] — iroh QUIC, and the bridge that hands accepted sessions to
 //!   the real `nix-store --serve`.
 
+pub mod discovery;
 pub mod dispatch;
 pub mod identity;
 pub mod market;
 pub mod transport;
 
 pub use market::{Advertisement, Market, MarketSummary};
+
+/// A peer's identity on the network. Re-exported so downstream crates need
+/// not depend on iroh directly.
+pub use iroh::EndpointId;
 pub use transport::{AccessPolicy, BuildProtocol, Node, BUILD_ALPN, MARKET_ALPN};
 
 /// Errors from the networking layer.

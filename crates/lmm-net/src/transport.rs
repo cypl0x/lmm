@@ -224,10 +224,11 @@ where
 pub struct Node {
     endpoint: Endpoint,
     router: Router,
+    gossip: iroh_gossip::net::Gossip,
 }
 
 impl Node {
-    /// Bind an endpoint and start serving the build protocol.
+    /// Bind an endpoint and start serving the build and gossip protocols.
     pub async fn spawn(
         secret_key: SecretKey,
         scheduler: Scheduler,
@@ -242,13 +243,27 @@ impl Node {
             .await
             .map_err(|e| Error::Transport(e.to_string()))?;
 
+        // Gossip must be registered on the router, or subscribing succeeds
+        // locally while no peer can ever reach us to exchange updates.
+        let gossip = iroh_gossip::net::Gossip::builder().spawn(endpoint.clone());
+
         let router = Router::builder(endpoint.clone())
             .accept(BUILD_ALPN, BuildProtocol::new(scheduler, policy))
+            .accept(iroh_gossip::net::GOSSIP_ALPN, gossip.clone())
             .spawn();
 
         tracing::info!(peer_id = %endpoint.secret_key().public(), "node listening");
 
-        Ok(Self { endpoint, router })
+        Ok(Self {
+            endpoint,
+            router,
+            gossip,
+        })
+    }
+
+    /// The gossip instance, for joining the market topic.
+    pub fn gossip(&self) -> &iroh_gossip::net::Gossip {
+        &self.gossip
     }
 
     pub fn endpoint(&self) -> &Endpoint {
