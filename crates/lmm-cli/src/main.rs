@@ -50,9 +50,7 @@ async fn run(cli: Cli) -> Result<()> {
             // The MCP transport owns stdout, so nothing else may write to it.
             lmm_mcp::serve_stdio(ctx.config.clone(), ctx.paths.clone()).await
         }
-        Some(Command::Tui) => {
-            anyhow::bail!("the TUI is not part of this build")
-        }
+        Some(Command::Tui) => lmm_tui::run(ctx.config.clone(), ctx.paths.clone()).await,
 
         // A bare `lmm`, or `lmm <installable>`, means build.
         None => {

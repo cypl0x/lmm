@@ -5,6 +5,7 @@ members = [
   "crates/lmm-core",
   "crates/lmm-net",
   "crates/lmm-mcp",
+  "crates/lmm-tui",
   "crates/lmm-cli",
 ]
 # gpui is a heavy, platform-gated dependency. Keep it out of the default set so
@@ -15,6 +16,7 @@ default-members = [
   "crates/lmm-core",
   "crates/lmm-net",
   "crates/lmm-mcp",
+  "crates/lmm-tui",
   "crates/lmm-cli",
 ]
 

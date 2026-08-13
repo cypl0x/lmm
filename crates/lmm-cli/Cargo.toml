@@ -17,6 +17,7 @@ lmm-nix = { workspace = true }
 lmm-core = { workspace = true }
 lmm-net = { workspace = true }
 lmm-mcp = { workspace = true }
+lmm-tui = { workspace = true }
 
 clap = { workspace = true }
 tokio = { workspace = true }
