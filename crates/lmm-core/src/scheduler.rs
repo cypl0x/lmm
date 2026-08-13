@@ -231,11 +231,12 @@ pub struct JobSlot {
 }
 
 /// Admits and tracks build jobs.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Scheduler {
     inner: Arc<Inner>,
 }
 
+#[derive(Debug)]
 struct Inner {
     caps: Capabilities,
     limits: Mutex<Limits>,

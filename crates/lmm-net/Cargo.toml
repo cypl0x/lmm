@@ -1,0 +1,37 @@
+[package]
+name = "lmm-net"
+description = "lmm peer-to-peer transport: iroh QUIC, gossip discovery, CRDT market state"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+lmm-nix = { workspace = true }
+lmm-core = { workspace = true }
+
+iroh = { workspace = true }
+iroh-gossip = { workspace = true }
+loro = { workspace = true }
+
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+postcard = { workspace = true }
+bytes = { workspace = true }
+data-encoding = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
+tracing-subscriber = { workspace = true }

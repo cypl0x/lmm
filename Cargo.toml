@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/lmm-nix",
   "crates/lmm-core",
+  "crates/lmm-net",
 ]
 # gpui is a heavy, platform-gated dependency. Keep it out of the default set so
 # `cargo build` / `cargo test` stay fast; build it explicitly with
@@ -10,6 +11,7 @@ members = [
 default-members = [
   "crates/lmm-nix",
   "crates/lmm-core",
+  "crates/lmm-net",
 ]
 
 [workspace.package]
